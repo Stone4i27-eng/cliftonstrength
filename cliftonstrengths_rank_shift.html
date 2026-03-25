@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CliftonStrengths Rank Shift — Hiroki Ishiga</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; background: #1a1a2e; color: #e0e0e0; }
+  .container { max-width: 1000px; margin: 0 auto; padding: 24px 16px; }
+  .header { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; flex-wrap: wrap; gap: 12px; }
+  .header h1 { font-size: 20px; font-weight: 600; color: #fff; }
+  .stats { display: flex; gap: 24px; font-size: 13px; }
+  .stats .label { color: #888; text-transform: uppercase; font-size: 10px; letter-spacing: 1px; }
+  .stats .value { color: #fff; font-weight: 600; font-size: 16px; }
+  .legend { display: flex; gap: 20px; margin: 12px 0 16px; font-size: 12px; flex-wrap: wrap; }
+  .legend-item { display: flex; align-items: center; gap: 6px; }
+  .legend-dot { width: 12px; height: 3px; border-radius: 2px; }
+  .chart-wrap { background: #16213e; border-radius: 12px; padding: 20px 0; overflow-x: auto; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+  .filter-row { display: flex; align-items: center; gap: 12px; margin-top: 16px; font-size: 13px; }
+  .filter-row label { color: #888; }
+  .filter-row select {
+    background: #16213e; color: #e0e0e0; border: 1px solid #333;
+    border-radius: 6px; padding: 6px 12px; font-size: 13px; cursor: pointer;
+  }
+  .tooltip {
+    position: fixed; pointer-events: none; background: #0f3460; color: #fff;
+    padding: 8px 14px; border-radius: 8px; font-size: 12px; line-height: 1.5;
+    display: none; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>CliftonStrengths Rank Shift</h1>
+    <div class="stats">
+      <div><div class="label">Top Gainer</div><div class="value" id="topGainer">自我</div></div>
+      <div><div class="label">Shift</div><div class="value" id="topShift">+17</div></div>
+      <div><div class="label">Viewing</div><div class="value" id="viewLabel">All Domains</div></div>
+    </div>
+  </div>
+  <div class="legend">
+    <div class="legend-item"><div class="legend-dot" style="background:#a78bfa"></div><span>戦略的思考力</span></div>
+    <div class="legend-item"><div class="legend-dot" style="background:#60a5fa"></div><span>実行力</span></div>
+    <div class="legend-item"><div class="legend-dot" style="background:#4ade80"></div><span>人間関係構築力</span></div>
+    <div class="legend-item"><div class="legend-dot" style="background:#fb923c"></div><span>影響力</span></div>
+  </div>
+  <div class="chart-wrap">
+    <svg id="chart" width="100%" height="1200" viewBox="0 0 900 1200"></svg>
+  </div>
+  <div class="filter-row">
+    <label>Domain Filter</label>
+    <select id="domainFilter" onchange="render()">
+      <option value="all">All</option>
+      <option value="thought">戦略的思考力</option>
+      <option value="execute">実行力</option>
+      <option value="relation">人間関係構築力</option>
+      <option value="influence">影響力</option>
+    </select>
+  </div>
+</div>
+<div class="tooltip" id="tip"></div>
+
+<script>
+const COLORS = { thought: '#a78bfa', execute: '#60a5fa', relation: '#4ade80', influence: '#fb923c' };
+const DOMAIN_LABELS = { thought: '戦略的思考力', execute: '実行力', relation: '人間関係構築力', influence: '影響力' };
+
+const data = [
+  { name: '収集心', r2023: 1, r2026: 2, domain: 'thought' },
+  { name: '責任感', r2023: 2, r2026: 13, domain: 'execute' },
+  { name: '内省', r2023: 3, r2026: 9, domain: 'thought' },
+  { name: '共感性', r2023: 4, r2026: 34, domain: 'relation' },
+  { name: '慎重さ', r2023: 5, r2026: 12, domain: 'execute' },
+  { name: '個別化', r2023: 6, r2026: 14, domain: 'relation' },
+  { name: '運命思考', r2023: 7, r2026: 28, domain: 'relation' },
+  { name: '学習欲', r2023: 8, r2026: 1, domain: 'thought' },
+  { name: '規律性', r2023: 9, r2026: 16, domain: 'execute' },
+  { name: '親密性', r2023: 10, r2026: 3, domain: 'relation' },
+  { name: 'アレンジ', r2023: 11, r2026: 20, domain: 'execute' },
+  { name: '成長促進', r2023: 12, r2026: 32, domain: 'relation' },
+  { name: '目標志向', r2023: 13, r2026: 19, domain: 'execute' },
+  { name: '最上志向', r2023: 14, r2026: 17, domain: 'influence' },
+  { name: '信念', r2023: 15, r2026: 18, domain: 'execute' },
+  { name: '調和性', r2023: 16, r2026: 24, domain: 'relation' },
+  { name: '未来志向', r2023: 17, r2026: 7, domain: 'thought' },
+  { name: '着想', r2023: 18, r2026: 4, domain: 'thought' },
+  { name: '戦略性', r2023: 19, r2026: 5, domain: 'thought' },
+  { name: '自己確信', r2023: 20, r2026: 10, domain: 'influence' },
+  { name: '原点思考', r2023: 21, r2026: 22, domain: 'thought' },
+  { name: '指令性', r2023: 22, r2026: 8, domain: 'influence' },
+  { name: '自我', r2023: 23, r2026: 6, domain: 'influence' },
+  { name: '回復志向', r2023: 24, r2026: 15, domain: 'execute' },
+  { name: '分析思考', r2023: 25, r2026: 11, domain: 'thought' },
+  { name: 'ポジティブ', r2023: 26, r2026: 33, domain: 'relation' },
+  { name: '包含', r2023: 27, r2026: 30, domain: 'relation' },
+  { name: 'コミュニケーション', r2023: 28, r2026: 29, domain: 'influence' },
+  { name: '公平性', r2023: 29, r2026: 31, domain: 'execute' },
+  { name: '適応性', r2023: 30, r2026: 23, domain: 'relation' },
+  { name: '達成欲', r2023: 31, r2026: 21, domain: 'execute' },
+  { name: '社交性', r2023: 32, r2026: 25, domain: 'influence' },
+  { name: '活発性', r2023: 33, r2026: 26, domain: 'influence' },
+  { name: '競争性', r2023: 34, r2026: 27, domain: 'influence' },
+];
+
+const svg = document.getElementById('chart');
+const tip = document.getElementById('tip');
+
+function render() {
+  const filter = document.getElementById('domainFilter').value;
+  svg.innerHTML = '';
+
+  const ml = 200, mr = 200, mt = 30, rowH = 32;
+  const chartW = 900;
+  const x1 = ml, x2 = chartW - mr;
+  const totalH = mt + 34 * rowH + 20;
+  svg.setAttribute('height', totalH);
+  svg.setAttribute('viewBox', `0 0 ${chartW} ${totalH}`);
+
+  const yOf = rank => mt + (rank - 1) * rowH + rowH / 2;
+
+  // Column headers
+  addText(x1, mt - 12, '2023年', 14, '#888', 'end');
+  addText(x2, mt - 12, '2026年', 14, '#888', 'start');
+
+  // Draw lines
+  const sorted = [...data].sort((a, b) => {
+    const shiftA = a.r2023 - a.r2026;
+    const shiftB = b.r2023 - b.r2026;
+    return Math.abs(shiftA) - Math.abs(shiftB);
+  });
+
+  sorted.forEach(d => {
+    const active = filter === 'all' || d.domain === filter;
+    const color = active ? COLORS[d.domain] : '#333';
+    const opacity = active ? (filter === 'all' ? 0.6 : 0.85) : 0.15;
+    const width = active ? (filter === 'all' ? 1.5 : 2.5) : 0.5;
+
+    const y1 = yOf(d.r2023);
+    const y2 = yOf(d.r2026);
+    const cx1 = x1 + (x2 - x1) * 0.3;
+    const cx2 = x1 + (x2 - x1) * 0.7;
+
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M${x1},${y1} C${cx1},${y1} ${cx2},${y2} ${x2},${y2}`);
+    path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', color);
+    path.setAttribute('stroke-width', width);
+    path.setAttribute('opacity', opacity);
+    path.setAttribute('data-name', d.name);
+    path.setAttribute('data-domain', d.domain);
+    path.style.transition = 'opacity 0.2s, stroke-width 0.2s';
+    path.style.cursor = 'pointer';
+
+    path.addEventListener('mouseenter', e => {
+      path.setAttribute('stroke-width', 4);
+      path.setAttribute('opacity', 1);
+      const shift = d.r2023 - d.r2026;
+      const sign = shift > 0 ? '+' : '';
+      tip.innerHTML = `<strong>${d.name}</strong><br>${DOMAIN_LABELS[d.domain]}<br>${d.r2023}位 → ${d.r2026}位（${sign}${shift}）`;
+      tip.style.display = 'block';
+    });
+    path.addEventListener('mousemove', e => {
+      tip.style.left = (e.clientX + 14) + 'px';
+      tip.style.top = (e.clientY - 10) + 'px';
+    });
+    path.addEventListener('mouseleave', () => {
+      path.setAttribute('stroke-width', width);
+      path.setAttribute('opacity', opacity);
+      tip.style.display = 'none';
+    });
+
+    svg.appendChild(path);
+  });
+
+  // Left labels (2023 order)
+  const left = [...data].sort((a, b) => a.r2023 - b.r2023);
+  left.forEach(d => {
+    const active = filter === 'all' || d.domain === filter;
+    const color = active ? COLORS[d.domain] : '#444';
+    const y = yOf(d.r2023);
+    addText(x1 - 8, y, `${d.name} (${d.r2023})`, 12, color, 'end', active ? 1 : 0.35);
+  });
+
+  // Right labels (2026 order)
+  const right = [...data].sort((a, b) => a.r2026 - b.r2026);
+  right.forEach(d => {
+    const active = filter === 'all' || d.domain === filter;
+    const color = active ? COLORS[d.domain] : '#444';
+    const y = yOf(d.r2026);
+    addText(x2 + 8, y, `(${d.r2026}) ${d.name}`, 12, color, 'start', active ? 1 : 0.35);
+  });
+
+  // Update stats
+  const viewLabel = filter === 'all' ? 'All Domains' : DOMAIN_LABELS[filter];
+  document.getElementById('viewLabel').textContent = viewLabel;
+
+  const filtered = filter === 'all' ? data : data.filter(d => d.domain === filter);
+  const topItem = filtered.reduce((best, d) => {
+    const shift = d.r2023 - d.r2026;
+    return shift > (best.r2023 - best.r2026) ? d : best;
+  });
+  const topShift = topItem.r2023 - topItem.r2026;
+  document.getElementById('topGainer').textContent = topItem.name;
+  document.getElementById('topShift').textContent = (topShift > 0 ? '+' : '') + topShift;
+}
+
+function addText(x, y, text, size, fill, anchor, opacity = 1) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  el.setAttribute('x', x);
+  el.setAttribute('y', y);
+  el.setAttribute('font-size', size);
+  el.setAttribute('fill', fill);
+  el.setAttribute('text-anchor', anchor);
+  el.setAttribute('dominant-baseline', 'central');
+  el.setAttribute('opacity', opacity);
+  el.textContent = text;
+  svg.appendChild(el);
+}
+
+render();
+</script>
+</body>
+</html>
